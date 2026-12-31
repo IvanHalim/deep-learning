@@ -18,12 +18,14 @@ VOCAB = 8
 class Batch:
     x: Tensor
     y: Tensor
+    ids: Tensor | None = None
 
     def __len__(self) -> int:
         return len(self.x)
 
     def take(self, index) -> "Batch":
-        return Batch(self.x[index], self.y[index])
+        ids = self.ids[index] if self.ids is not None else None
+        return Batch(self.x[index], self.y[index], ids)
 
 
 class Splits(NamedTuple):
@@ -36,7 +38,7 @@ def digits() -> Splits:
     """Return stratified 70/15/15 partitions, NCHW, fixed pixel scaling."""
     images, labels = load_digits(return_X_y=True)
     x = torch.as_tensor(images, dtype=torch.float32).reshape(-1, 1, 8, 8) / 16
-    data = Batch(x, torch.as_tensor(labels, dtype=torch.long))
+    data = Batch(x, torch.as_tensor(labels, dtype=torch.long), torch.arange(len(x)))
     train, rest = train_test_split(
         np.arange(len(data)), stratify=labels, test_size=0.3, random_state=SPLIT_SEED
     )

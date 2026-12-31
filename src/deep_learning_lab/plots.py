@@ -82,6 +82,7 @@ PANELS = {
 NAMES = {
     "linear": "Linear",
     "mlp": "MLP",
+    "mlp_aug": "MLP + shifts",
     "cnn": "CNN",
     "cnn_aug": "CNN + shifts",
     "student": "Small MLP",
@@ -167,3 +168,71 @@ def comparison(rows, path):
     )
     fig.savefig(path, dpi=155, bbox_inches="tight", pad_inches=0.18)
     plt.close(fig)
+
+
+def robustness_plot(summary):
+    """Compare three matched views at every offset, with a common accuracy scale."""
+    from .robustness import CONDITIONS, SHIFTS, VIEWS
+
+    style()
+    data = {
+        (r["subset"], r["name"], r["direction"], r["distance"], r["view"]): r for r in summary
+    }
+    fig, axes = plt.subplots(2, 4, figsize=(11, 7.3), sharex=True, sharey="row")
+    markers = [
+        ("Original", "o", BLUE),
+        ("Cropped in place", "s", TEAL),
+        ("Shifted", "D", ORANGE),
+    ]
+    for i, (subset, label) in enumerate([("all", "All digits"), ("zero_loss", "No ink lost")]):
+        for ax, name in zip(axes[i], CONDITIONS, strict=True):
+            if not i:
+                ax.set_title(NAMES[name])
+            ticks = []
+            for y, (direction, distance) in enumerate(SHIFTS):
+                rows = [data[subset, name, direction, distance, view] for view in VIEWS]
+                n = rows[0]["n"]
+                ticks.append(f"{direction.title()} {distance}   ·   {n:3d}")
+                if not n:
+                    ax.text(50, y, "—", ha="center", va="center", color="#8194a5")
+                    continue
+                xs = [100 * r["accuracy_mean"] for r in rows]
+                ys = [y - 0.21, y, y + 0.21]
+                ax.plot(xs, ys, color="#bacbd6", lw=1.1, zorder=1)
+                for x, level, (_, marker, color) in zip(xs, ys, markers, strict=True):
+                    ax.plot(x, level, marker=marker, color=color, ms=5.7, mec="white", mew=0.6)
+            ax.set(
+                yticks=range(len(ticks)),
+                yticklabels=ticks,
+                ylim=(7.6, -0.6),
+                xlim=(-4, 104),
+                xticks=range(0, 101, 25),
+            )
+            ax.grid(axis="x")
+            ax.axhspan(3.5, 7.6, color="#f1f6fa", zorder=-1)
+            ax.tick_params(length=0, pad=6, labelsize=9)
+            if i:
+                ax.set_xlabel("Accuracy (%)")
+        axes[i, 0].set_ylabel(label, weight="bold", labelpad=12)
+    seeds = summary[0]["seeds"]
+    split = "Validation" if summary[0]["split"] == "val" else "Test"
+    fig.text(
+        0.018,
+        0.958,
+        f"{split} accuracy  ·  {seeds} training seed{'s' if seeds != 1 else ''}",
+        weight="bold",
+        fontsize=13,
+    )
+    handles = [
+        Line2D([], [], ls="", marker=marker, color=color, label=label)
+        for label, marker, color in markers
+    ]
+    fig.legend(handles=handles, loc="upper right", ncol=3, bbox_to_anchor=(0.99, 0.992))
+    fig.text(
+        0.018,
+        0.016,
+        "Rows show direction, pixels moved and sample count. Shading marks two-pixel shifts. A dash means no examples.",
+        fontsize=9,
+    )
+    fig.tight_layout(rect=(0, 0.043, 1, 0.934), h_pad=1.3)
+    return fig
