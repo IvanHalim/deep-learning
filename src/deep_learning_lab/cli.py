@@ -81,22 +81,24 @@ def summary(rows: list[dict], quick: bool) -> str:
     return "\n".join(lines)
 
 
+def environment(quick: bool) -> dict:
+    return {
+        "version": __version__,
+        "quick": quick,
+        "device": "cpu",
+        "digit_split_seed": SPLIT_SEED,
+        "python": platform.python_version(),
+        "packages": {p: version(p) for p in ("numpy", "torch", "scikit-learn", "matplotlib")},
+    }
+
+
 def write_report(directory: Path, rows: list[dict], quick: bool) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
     from .plots import comparison
 
-    metadata = {
-        "version": __version__,
-        "quick": quick,
-        "device": "cpu",
-        "digit_split_seed": SPLIT_SEED,
-        "recall_split_seed": MAP_SEED,
-        "python": platform.python_version(),
-        "packages": {p: version(p) for p in ("numpy", "torch", "scikit-learn", "matplotlib")},
-        "runs": rows,
-    }
+    metadata = {**environment(quick), "recall_split_seed": MAP_SEED, "runs": rows}
     (directory / "results.json").write_text(
         json.dumps(metadata, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )
@@ -112,7 +114,13 @@ def write_report(directory: Path, rows: list[dict], quick: bool) -> None:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("study", choices=["all", *STUDIES], default="all", nargs="?")
+    parser.add_argument(
+        "study",
+        choices=["all", *STUDIES, "robustness"],
+        default="all",
+        nargs="?",
+        help="'all' includes vision, memory and features. Request robustness separately.",
+    )
     parser.add_argument(
         "--seeds", nargs="+", type=int, default=[7], help="Unique training seeds"
     )
@@ -126,6 +134,12 @@ def main(argv=None):
     if directory.exists() and (not directory.is_dir() or any(directory.iterdir())):
         parser.error(f"{directory} is not an empty directory. Choose a new --output.")
     directory.mkdir(parents=True, exist_ok=True)
+    if args.study == "robustness":
+        from .robustness_report import run_robustness
+
+        run_robustness(directory, args.seeds, args.save_weights, environment(args.quick))
+        print(f"Report saved in {directory}")
+        return
     rows = []
     for study in STUDIES if args.study == "all" else [args.study]:
         for seed in args.seeds:

@@ -2,7 +2,9 @@
 
 **What changes when a network sees structure?** Train two models with nearly the same number of weights, move a handwritten digit by one pixel, and watch their predictions diverge. Then try an even smaller change to a sequence model. Ask the question before it reads the data.
 
-Nine independent Jupyter notebooks connect the equations to working NumPy and PyTorch code. Each contains an experiment, plots from an executed run and a question you can test. All models train on CPU. Once the Python packages are installed, the experiments use local data and need no network access.
+Eleven independent Jupyter notebooks connect the equations to working NumPy and PyTorch code. Each contains an experiment, plots from an executed run and a question you can test. All models train on CPU. Once the Python packages are installed, the experiments use local data and need no network access.
+
+**New in v0.2 · Why does a CNN misread a digit when no ink is lost?** In [notebook 10](notebooks/10_translation_robustness.ipynb), shift a digit, then move it back to check exactly what survived. In [notebook 11](notebooks/11_inside_the_cnn.ipynb), compute a filter response by hand and follow a real 0 that becomes an 8.
 
 ![Comparison of vision, memory and representation learning methods over three training seeds](docs/reference/comparison.png)
 
@@ -34,6 +36,8 @@ Open **01** for the math, **03** for a visual first experiment, or **04–05** f
 | [07 · Contrastive learning](notebooks/07_contrastive_learning.ipynb) | Can two noisy views teach an encoder digit identity with no labels during pretraining? |
 | [08 · Variational autoencoder](notebooks/08_variational_autoencoder.ipynb) | How does the KL penalty change the latent space and the images it generates? |
 | [09 · Knowledge distillation](notebooks/09_distillation.ipynb) | Would you choose the distilled model under a 1,500-parameter budget? |
+| [10 · Translation robustness](notebooks/10_translation_robustness.ipynb) | How much does each architecture gain from shifts during training? Does the gain survive a second pixel? |
+| [11 · Inside the CNN](notebooks/11_inside_the_cnn.ipynb) | Can a filter follow a stroke while the final prediction changes? |
 
 ## Run the experiments
 
@@ -46,9 +50,18 @@ python -m deep_learning_lab vision --seeds 7 --save-weights --output runs/vision
 
 # Reproduce all three studies and the report above.
 python -m deep_learning_lab all --seeds 7 19 41 --output runs/reproduction
+
+# Run the separate four-condition translation study.
+python -m deep_learning_lab robustness --seeds 7 19 41 --save-weights
 ```
 
-Use `vision`, `memory`, `features` or `all`. An omitted output path creates a new timestamped folder inside `runs/`. The CLI writes a Markdown report, comparison chart, long-form CSV, and JSON with hyperparameters, package versions and loss histories. Existing results are protected from overwrite. The command `dl-lab` is equivalent to `python -m deep_learning_lab`.
+The default `all` runs `vision`, `memory` and `features`. Request `robustness` separately. An omitted output path creates a new timestamped folder inside `runs/`. The CLI writes a Markdown report, comparison chart, CSV tables and JSON with hyperparameters, package versions and loss histories. Existing results are protected from overwrite. The command `dl-lab` is equivalent to `python -m deep_learning_lab`.
+
+## One pixel right, every stroke intact
+
+Of 270 test digits, 238 came back **pixel for pixel** after a one-pixel shift right and back. On those same 238 digits, the plain CNN averaged **99.30%** accuracy before moving and **57.42%** after moving. Training with random shifts raised shifted accuracy to **95.52%**. Even the MLP improved from **43.00%** to **88.38%**.
+
+A shared filter can still find the same stroke one column over. That move can put responses in different pooling windows, expose new edge responses and send features to different classifier weights. The [three-seed results](docs/reference/robustness/README.md) rule out lost ink as a necessary cause of these failures. They leave open which operations matter most. The original benchmarks below use the entire test split and their own reference run.
 
 ## Three results worth investigating
 
@@ -63,5 +76,6 @@ These are means across three seeds on fixed held-out splits. The notebooks use v
 - [NumPy derivatives](src/deep_learning_lab/scratch.py), [offline data](src/deep_learning_lab/data.py) and [training loop](src/deep_learning_lab/training.py)
 - [Vision](src/deep_learning_lab/vision.py), [sequence models](src/deep_learning_lab/memory.py) and [representation learning](src/deep_learning_lab/features.py)
 - [Study recipes](src/deep_learning_lab/experiments.py), [reporting](src/deep_learning_lab/cli.py) and [plots](src/deep_learning_lab/plots.py)
+- [Matched translations and metrics](src/deep_learning_lab/robustness.py), [robustness reports](src/deep_learning_lab/robustness_report.py) and [CNN tracing](src/deep_learning_lab/trace.py)
 
 Run `python -m pytest -q` for the tests. Run `python tools/check_notebooks.py` to execute the complete notebook series in isolated processes. See [Reproducing a run](docs/reproduce.md) for version constraints, checkpoint loading and troubleshooting.

@@ -20,6 +20,40 @@ Each 8 × 8 input becomes one float32 channel by dividing by 16. The two stratif
 
 **Distillation control.** The clean CNN supplies soft targets to a 16-unit student. A second student with identical initialization trains only on hard labels. The mixture assigns weight 0.7 to the temperature-scaled KL term and 0.3 to hard-label cross-entropy. Temperature is 3. Training uses AdamW for at most 24 epochs, learning rate 0.004, batches of 64, weight decay 0.001 and patience 6. A different teacher, augmentation policy or temperature may change the result.
 
+### Translation robustness (opt-in)
+
+The [v0.2 study](reference/robustness/README.md) crosses the same 80-unit MLP and two-stage CNN with centered or randomly shifted training. The lab has previously examined this split, including a preliminary look at one-pixel right shifts without clipping. We retain the existing training recipe and use the test partition for reporting only. The walkthroughs use validation examples for every exploratory comparison.
+
+**Pair the runs.** Each seed (7, 19 or 41) initializes each architecture twice, once per training condition. Both copies start with identical parameters. All four runs use the vision settings above. A dedicated generator seeded identically in each run controls minibatch permutations. After model construction, the training loop resets the CPU random stream used by augmentation. Neither network draws randomness during its forward pass (MLP dropout is zero), and validation preserves the training stream. Thus both augmented runs see identical shift choices for each shared batch. Training stops independently after six epochs without improvement or at epoch 24. Each model restores the first minimum of **clean validation cross-entropy**.
+
+**Match three views.** Let $T_d$ move an image by $d=(d_y,d_x)$ with zeros outside the grid. Positive offsets move down and right. For each digit, move one or two pixels up, down, left and right. Only one-pixel shifts occur in augmented training. The shifted image is $T_d x$ and the crop in place is $c=T_{-d}T_d x$. At source location $p$,
+
+$$
+c(p) = x(p)\,\mathbf{1}\{p+d\text{ lies on the grid}\}.
+$$
+
+We check this identity by separately zeroing the outgoing strip. Lost ink is $\sum_p [x(p)-c(p)]$ in units of fully lit pixels. Membership in the zero-loss subset requires exact equality of every pixel in $c$ and $x$. Original versus cropped measures the effect of removing the outgoing strip at fixed positions. Cropped versus shifted moves the same remaining strokes. On zero-loss images the first comparison is an identity, so a new error after translation cannot require stroke loss.
+
+Each offset defines its own subset. A blank right column favors digits that leave room on that side. Two blank columns impose a stronger shape and position filter. Comparing the two subsets directly can confound displacement with digit composition. Compare offsets on all the same IDs or intersect the intact IDs first, as in [notebook 10](../notebooks/10_translation_robustness.ipynb). A subgroup of 15 images changes by 6.67 percentage points with one extra error. Empty groups retain a count of zero and have undefined rates.
+
+**Score paired predictions.** Fix a seed, condition, displacement, subset and view. Let $n$ be the number of distinct images there, $e$ the number of errors, and $p_i$ the softmax distribution for image $i$.
+
+| Quantity | Calculation |
+|---|---|
+| Accuracy | $(n-e)/n$ |
+| Negative log likelihood (NLL) | Mean of $-\log p_i(y_i)$ over all $n$ true labels, using double-precision log-softmax in natural units |
+| Confidence on errors | Mean of $\max_j p_i(j)$ over the $e$ mistakes. Undefined if $e=0$. Each model can make different mistakes. |
+| Correct → wrong and wrong → correct | Counts $L$ and $G$ out of the $n$ pairs from original to the chosen view. Changing between wrong labels counts in neither. |
+| Accuracy change | $100(G-L)/n$ percentage points from the original on those IDs |
+
+For each view, compute the augmentation gain (augmented minus plain) within each architecture. Compute the CNN minus MLP gap for each training condition. The interaction is CNN gain minus MLP gain, equivalently the augmented gap minus the plain gap. All differences use percentage points, paired **within seed**. Then take the mean and sample SD (divisor $k-1$) of the $k$ defined seed values. Error confidence reports its own $k$. An SD requires at least two values. Counts remain counts for an empty set. A blank CSV field or a dash in a report means undefined.
+
+There are three training runs per condition. The views and seeds reuse the same images. We do no resampling. Any image bootstrap should draw source IDs and carry all views, models and seeds belonging to each sampled ID together.
+
+**Read the trace.** Equivariance means that a map follows a shift, $F(T_d x)=T_d F(x)$ at stride one. Decision invariance means the winning class stays fixed, $g(T_d x)=g(x)$. On a finite grid, padding and discarded responses can break equivariance even when all input pixels survive. A feature cell after the first or second pool spans a step of two or four input pixels. Compare aligned maps only for integer feature displacements, separately over the full grid and the overlapping cells.
+
+In [notebook 11](../notebooks/11_inside_the_cnn.ipynb) a final linear layer reads the flattened $32\times2\times2$ tensor. A channel can carry different weights at its four locations. The notebook separates a logit-margin change into contributions from channel totals and location-specific weights. Both use the actual pooled features, so neither diagnoses the operation that altered them. A follow-up could freeze the feature extractor and train fresh linear heads on the full map and on spatial channel means, then compare flips on shared clean successes while also reporting clean accuracy.
+
 ## 2 · Can a network bind a key to its value?
 
 The memory generator samples unique keys and distinct values from two vocabularies of size eight. A record concatenates two one-hot vectors. The query includes only the key and a blank value. Its position among the original pairs is sampled uniformly. The label is the value paired with that key.
